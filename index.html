@@ -20,7 +20,7 @@ main{max-width:560px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:4px 0 14px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
 label{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
-input{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px;font-family:inherit}
+input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px;font-family:inherit}
 .row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
 button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:pointer;padding:10px 14px}
 .pri{background:var(--ac);color:var(--ac-tx);font-weight:600}
@@ -39,6 +39,7 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
 .acts button{flex:1}
 .dg{color:var(--dg)}
 .h{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd);font-size:14px}
+.seg{display:flex;gap:8px;margin-bottom:12px}.seg button{flex:1}.seg .on{background:var(--ac);color:var(--ac-tx);border-color:var(--ac);font-weight:600}
 .empty{color:var(--mu);text-align:center;padding:20px}
 .note{font-size:13px;color:var(--dg);text-align:center;min-height:18px}
 </style>
@@ -47,7 +48,7 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
 <main id="app"></main>
 <script>
 (function(){
-  var S = {days:[], exs:[]}, view = null, editing = null, adding = false, delArm = null, msg = "";
+  var S = {days:[], exs:[], unit:"kg"}, view = null, editing = null, adding = false, delArm = null, msg = "";
   var LS = "workout-plan-v2", store = null, docPath = null;
   var app = document.getElementById("app");
 
@@ -57,12 +58,22 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
   function btn(text, cls, fn){ var b = el("button", cls, text); b.onclick = fn; return b; }
   function field(label, id, attrs){ var w = el("div"); var l = el("label", null, label); l.setAttribute("for", id); var i = el("input"); i.id = id; for(var k in attrs) i.setAttribute(k, attrs[k]); w.appendChild(l); w.appendChild(i); return w; }
   function num(id){ return parseFloat(document.getElementById(id).value); }
+  function ulab(u){ return u === "lb" ? "lbs" : "كجم"; }
+  function fmt(n){ return parseFloat(Number(n).toFixed(1)); }
+  function fmtW(w,u){ return fmt(w) + " " + ulab(u); }
+  function unitSel(id, val){
+    var w = el("div"); w.style.marginTop = "10px";
+    var l = el("label", null, "الوحدة"); l.setAttribute("for", id);
+    var sl = el("select"); sl.id = id;
+    [["kg","كجم (KG)"],["lb","رطل (LBS)"]].forEach(function(o){ var op = el("option", null, o[1]); op.value = o[0]; if(o[0] === val) op.selected = true; sl.appendChild(op); });
+    w.appendChild(l); w.appendChild(sl); return w;
+  }
 
   function save(){
     try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e){}
     if(store){ store.doc(docPath).set(S).catch(function(){ msg = "تعذر الحفظ على السيرفر"; }); }
   }
-  function load(){ try { var d = JSON.parse(localStorage.getItem(LS)); if(d && d.days) S = d; } catch(e){} }
+  function load(){ try { var d = JSON.parse(localStorage.getItem(LS)); if(d && d.days) S = d; } catch(e){} if(S.unit !== "lb") S.unit = "kg"; }
 
   function go(v){ view = v; editing = null; adding = false; delArm = null; msg = ""; render(); window.scrollTo(0,0); }
 
@@ -88,23 +99,24 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
     var hd = el("div", "hd");
     var l = el("div"); l.appendChild(el("div", "nm", x.name)); l.appendChild(el("div", "mu", x.sets + " مجموعات × " + x.reps + " عدة"));
     var r = el("div"); r.style.textAlign = "left";
-    r.appendChild(el("div", "big", x.weight + " كجم"));
+    r.appendChild(el("div", "big", fmtW(x.weight, x.unit)));
     var h = x.hist || [];
-    if(h.length > 1){ var diff = h[h.length-1].weight - h[h.length-2].weight; if(diff > 0) r.appendChild(el("div", "up", "▲ +" + diff + " كجم")); }
+    if(h.length > 1){ var pv = h[h.length-2], lv = h[h.length-1]; if((pv.unit || "kg") === (lv.unit || "kg") && lv.weight - pv.weight > 0.04) r.appendChild(el("div", "up", "▲ +" + fmt(lv.weight - pv.weight) + " " + ulab(lv.unit))); }
     hd.appendChild(l); hd.appendChild(r); c.appendChild(hd);
 
     if(editing === x.id){
       var row = el("div", "row");
-      row.appendChild(field("الوزن", "uw", {type:"number", inputmode:"decimal", step:"0.5", min:"0", value:x.weight}));
+      row.appendChild(field("الوزن", "uw", {type:"number", inputmode:"decimal", step:"0.5", min:"0", value:fmt(x.weight)}));
       row.appendChild(field("المجموعات", "us", {type:"number", inputmode:"numeric", min:"1", value:x.sets}));
       row.appendChild(field("العدات", "ur", {type:"number", inputmode:"numeric", min:"1", value:x.reps}));
       c.appendChild(row);
+      c.appendChild(unitSel("uu", x.unit || "kg"));
       var a = el("div", "acts");
       a.appendChild(btn("حفظ التحديث", "pri", function(){
-        var w = num("uw"), s = num("us"), rp = num("ur");
+        var w = num("uw"), s = num("us"), rp = num("ur"), u = document.getElementById("uu").value;
         if(isNaN(w) || isNaN(s) || isNaN(rp)) return;
-        x.weight = w; x.sets = s; x.reps = rp;
-        (x.hist = x.hist || []).push({date:today(), weight:w, sets:s, reps:rp});
+        x.weight = w; x.sets = s; x.reps = rp; x.unit = u;
+        (x.hist = x.hist || []).push({date:today(), weight:w, unit:u, sets:s, reps:rp});
         editing = null; save(); render();
       }));
       a.appendChild(btn("إلغاء", "sec", function(){ editing = null; render(); }));
@@ -122,7 +134,7 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
       var dt = el("details"); dt.style.marginTop = "10px";
       dt.appendChild(el("summary", "mu", "سجل التطور (" + h.length + ")"));
       h.slice().reverse().forEach(function(e){
-        var row2 = el("div", "h"); row2.appendChild(el("span", null, e.date)); row2.appendChild(el("span", null, e.weight + " كجم · " + e.sets + "×" + e.reps)); dt.appendChild(row2);
+        var row2 = el("div", "h"); row2.appendChild(el("span", null, e.date)); row2.appendChild(el("span", null, fmtW(e.weight, e.unit) + " · " + e.sets + "×" + e.reps)); dt.appendChild(row2);
       });
       c.appendChild(dt);
     }
@@ -148,15 +160,17 @@ button{font-family:inherit;font-size:15px;border:0;border-radius:10px;cursor:poi
     var f = el("div", "card");
     f.appendChild(field("اسم التمرين", "an", {placeholder:"مثال: بنش برس", autocomplete:"off"}));
     var row = el("div", "row");
-    row.appendChild(field("الوزن (كجم)", "aw", {type:"number", inputmode:"decimal", step:"0.5", min:"0"}));
+    row.appendChild(field("الوزن", "aw", {type:"number", inputmode:"decimal", step:"0.5", min:"0"}));
     row.appendChild(field("المجموعات", "as", {type:"number", inputmode:"numeric", min:"1", value:"3"}));
     row.appendChild(field("العدات", "ar", {type:"number", inputmode:"numeric", min:"1", value:"10"}));
     f.appendChild(row);
+    f.appendChild(unitSel("au", S.lastUnit || "kg"));
     f.appendChild(el("div", "note", msg));
     f.appendChild(btn("حفظ التمرين", "pri wide", function(){
-      var n = document.getElementById("an").value.trim(), w = num("aw"), s = num("as"), r = num("ar");
+      var n = document.getElementById("an").value.trim(), w = num("aw"), s = num("as"), r = num("ar"), u = document.getElementById("au").value;
       if(!n || isNaN(w) || isNaN(s) || isNaN(r)){ msg = "عبّ كل الخانات"; render(); return; }
-      S.exs.push({id:uid(), dayId:d.id, name:n, weight:w, sets:s, reps:r, hist:[{date:today(), weight:w, sets:s, reps:r}]});
+      S.lastUnit = u;
+      S.exs.push({id:uid(), dayId:d.id, name:n, weight:w, unit:u, sets:s, reps:r, hist:[{date:today(), weight:w, unit:u, sets:s, reps:r}]});
       adding = false; msg = ""; save(); render();
     }));
     f.appendChild(btn("إلغاء", "sec wide", function(){ adding = false; render(); }));
